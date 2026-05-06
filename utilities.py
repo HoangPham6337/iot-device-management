@@ -10,6 +10,16 @@ DEFAULT_COMMANDS = [
         },
     },
     {
+        "name": "Handshake",
+        "payload": {
+            "action": "handshake",
+            "clientId": "iot-client-001",
+            "clientVersion": "1.0.0",
+            "capabilities": ["ping", "login", "subscribe", "echo"],
+            "timestamp": "2026-03-27T12:00:00Z",
+        },
+    },
+    {
         "name": "Login",
         "payload": {
             "action": "login",

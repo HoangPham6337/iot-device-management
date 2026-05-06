@@ -11,6 +11,7 @@ class WebSocketManager:
         logger,
         on_message: Optional[Callable[[str], None]] = None,
         on_status_change: Optional[Callable[[bool], None]] = None,
+        handshake_config: Optional[dict] = None,
     ) -> None:
         self.logger = logger
         self.on_message = on_message
@@ -18,6 +19,11 @@ class WebSocketManager:
         self.ws_app = None
         self.ws_thread = None
         self.connected = False
+        self.handshake_config = handshake_config or {
+            "clientId": "iot-client-001",
+            "clientVersion": "1.0.0",
+            "capabilities": ["ping", "login", "subscribe", "echo"],
+        }
 
     def connect(self, ws_url: str) -> None:
         if self.connected:
@@ -77,12 +83,50 @@ class WebSocketManager:
     def _on_open(self, _ws) -> None:
         self._set_connected(True)
         self.logger.log("WebSocket connected.")
+        # Build handshake message
+        import datetime
+        handshake = {
+            "action": "handshake",
+            "clientId": self.handshake_config.get("clientId", "iot-client-001"),
+            "clientVersion": self.handshake_config.get("clientVersion", "1.0.0"),
+            "capabilities": self.handshake_config.get("capabilities", ["ping", "login", "subscribe", "echo"]),
+            "timestamp": datetime.datetime.utcnow().isoformat() + "Z",
+        }
+        # Validate handshake
+        if not isinstance(handshake["clientId"], str) or not handshake["clientId"]:
+            self.logger.log("[Handshake] Invalid clientId.")
+            return
+        if not isinstance(handshake["clientVersion"], str) or not handshake["clientVersion"]:
+            self.logger.log("[Handshake] Invalid clientVersion.")
+            return
+        if not isinstance(handshake["capabilities"], list):
+            self.logger.log("[Handshake] capabilities must be a list.")
+            return
+        if not isinstance(handshake["timestamp"], str) or not handshake["timestamp"]:
+            self.logger.log("[Handshake] Invalid timestamp.")
+            return
+        try:
+            self.send_json(handshake)
+            self.logger.log(f"[Handshake] Sent handshake: {json.dumps(handshake)}")
+        except Exception as exc:
+            self.logger.log(f"[Handshake] Error sending handshake: {exc}")
 
     def _on_message(self, _ws, message: str) -> None:
-        if self.on_message:
-            self.on_message(message)
-        else:
-            self.logger.log(f"WebSocket received: {message}")
+        # Try to detect handshake response
+        try:
+            msg_obj = json.loads(message)
+            if isinstance(msg_obj, dict) and msg_obj.get("action") == "handshake_response":
+                self.logger.log(f"[Handshake] Server handshake response: {message}")
+            else:
+                if self.on_message:
+                    self.on_message(message)
+                else:
+                    self.logger.log(f"WebSocket received: {message}")
+        except Exception:
+            if self.on_message:
+                self.on_message(message)
+            else:
+                self.logger.log(f"WebSocket received: {message}")
 
     def _on_error(self, _ws, error) -> None:
         self.logger.log(f"WebSocket error: {error}")
