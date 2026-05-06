@@ -18,6 +18,9 @@ class AppUI:
         self.selected_option = tk.IntVar(value=0)
         self.ws_url_var = tk.StringVar(value="ws://localhost:8765/ws")
         self.http_url_var = tk.StringVar(value="http://localhost:8765")
+        self.handshake_client_id = tk.StringVar(value="iot-client-001")
+        self.handshake_client_version = tk.StringVar(value="1.0.0")
+        self.handshake_capabilities = tk.StringVar(value="ping,login,subscribe,echo")
 
         self.request_text = None
         self.log_text = None
@@ -28,12 +31,20 @@ class AppUI:
             logger=self.logger,
             on_message=self._handle_ws_message,
             on_status_change=self._handle_ws_status_change,
+            handshake_config=self._get_handshake_config(),
         )
         self.ws_connected = False
 
         self._configure_style()
         self._build_ui()
         self._load_default_command(0)
+
+    def _get_handshake_config(self):
+        return {
+            "clientId": self.handshake_client_id.get(),
+            "clientVersion": self.handshake_client_version.get(),
+            "capabilities": [cap.strip() for cap in self.handshake_capabilities.get().split(",") if cap.strip()],
+        }
 
     def _configure_style(self) -> None:
         style = ttk.Style()
@@ -85,6 +96,14 @@ class AppUI:
 
         ttk.Label(frame, text="HTTP Base URL:").grid(row=1, column=0, sticky="w", padx=8, pady=6)
         ttk.Entry(frame, textvariable=self.http_url_var).grid(row=1, column=1, sticky="ew", padx=8, pady=6)
+
+        # Handshake config fields
+        ttk.Label(frame, text="Handshake clientId:").grid(row=2, column=0, sticky="w", padx=8, pady=6)
+        ttk.Entry(frame, textvariable=self.handshake_client_id).grid(row=2, column=1, sticky="ew", padx=8, pady=6)
+        ttk.Label(frame, text="Handshake clientVersion:").grid(row=3, column=0, sticky="w", padx=8, pady=6)
+        ttk.Entry(frame, textvariable=self.handshake_client_version).grid(row=3, column=1, sticky="ew", padx=8, pady=6)
+        ttk.Label(frame, text="Handshake capabilities (comma-separated):").grid(row=4, column=0, sticky="w", padx=8, pady=6)
+        ttk.Entry(frame, textvariable=self.handshake_capabilities).grid(row=4, column=1, sticky="ew", padx=8, pady=6)
 
     def _build_request_section(self) -> None:
         frame = ttk.LabelFrame(self.root, text="Command / Request")
@@ -164,6 +183,8 @@ class AppUI:
         self.ws_connected = connected
 
     def connect(self) -> None:
+        # Update handshake config before connecting
+        self.ws_manager.handshake_config = self._get_handshake_config()
         self.ws_manager.connect(self.ws_url_var.get().strip())
 
     def disconnect(self) -> None:
